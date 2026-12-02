@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Defect Insight{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/bootstrap.min.css') }}">
+  <style>
+    body { background: #f5f7fa; }
+    .navbar-brand { font-weight: 700; }
+    .card { border: none; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .stat-value { font-size: 1.8rem; font-weight: 700; }
+    .chart { width: 100%; height: 420px; }
+    figure img { max-width: 100%; }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-expand-sm navbar-dark bg-dark mb-4">
+  <div class="container">
+    <a class="navbar-brand" href="/">Defect Insight</a>
+    <div class="navbar-nav">
+      <a class="nav-link {{ 'active' if active == 'index' }}" href="/">首页概览</a>
+      <a class="nav-link {{ 'active' if active == 'data' }}" href="/data">数据管理</a>
+      <a class="nav-link {{ 'active' if active == 'analysis' }}" href="/analysis">可视化分析</a>
+      <a class="nav-link {{ 'active' if active == 'models' }}" href="/models">模型对比</a>
+      <a class="nav-link {{ 'active' if active == 'predict' }}" href="/predict">在线预测</a>
+    </div>
+  </div>
+</nav>
+<div class="container pb-5">
+  {% block content %}{% endblock %}
+</div>
+<script src="{{ url_for('static', filename='js/bootstrap.bundle.min.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

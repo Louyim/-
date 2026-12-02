@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}在线预测 - Defect Insight{% endblock %}
+{% block content %}
+<h4 class="mb-3">在线预测</h4>
+<div class="row g-3">
+  <div class="col-sm-7">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="mb-0">模块静态度量特征（21 项）</h6>
+        <button class="btn btn-sm btn-outline-secondary" id="btn-sample">填入示例模块</button>
+      </div>
+      <form id="form" class="row g-2">
+        {% for f in features %}
+        <div class="col-sm-4">
+          <label class="form-label small mb-0">{{ f }}</label>
+          <input type="number" step="any" class="form-control form-control-sm" name="{{ f }}" required>
+        </div>
+        {% endfor %}
+        <div class="col-12 mt-2">
+          <button type="submit" class="btn btn-primary">预测缺陷风险</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div class="col-sm-5">
+    <div class="card p-3 mb-3" id="result-card" style="display:none">
+      <h6>预测结果</h6>
+      <div id="conclusion" class="fw-bold mb-2"></div>
+      <div class="progress mb-1" style="height:24px">
+        <div id="prob-bar" class="progress-bar" role="progressbar"></div>
+      </div>
+      <div class="text-muted small">缺陷概率：<span id="prob-text"></span>（阈值 0.5）</div>
+    </div>
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="mb-0">预测历史</h6>
+        <a class="btn btn-sm btn-outline-success" href="/api/export">导出 Excel</a>
+      </div>
+      <div class="table-responsive" style="max-height:360px">
+        <table class="table table-sm table-hover mb-0" id="history"></table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadHistory() {
+  const r = await fetch('/api/predictions');
+  const rows = await r.json();
+  document.getElementById('history').innerHTML =
+    '<thead><tr><th>ID</th><th>时间</th><th>概率</th><th>结论</th></tr></thead><tbody>' +
+    rows.map(x => `<tr><td>${x.id}</td><td>${x.created_at}</td><td>${x.probability.toFixed(4)}</td><td>${x.conclusion}</td></tr>`).join('') +
+    '</tbody>';
+}
+document.getElementById('btn-sample').onclick = async () => {
+  const r = await fetch('/api/preview?limit=1');
+  const d = await r.json();
+  const row = d.rows[0];
+  d.columns.forEach((c, i) => {
+    const input = document.querySelector(`[name="${c}"]`);
+    if (input) input.value = row[i];
+  });
+};
+document.getElementById('form').onsubmit = async (e) => {
+  e.preventDefault();
+  const features = {};
+  new FormData(e.target).forEach((v, k) => { features[k] = Number(v); });
+  const r = await fetch('/api/predict', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(features)
+  });
+  const d = await r.json();
+  if (!r.ok) { alert(d.error); return; }
+  document.getElementById('result-card').style.display = '';
+  document.getElementById('conclusion').textContent = d.conclusion;
+  const bar = document.getElementById('prob-bar');
+  bar.style.width = (d.probability * 100).toFixed(1) + '%';
+  bar.textContent = (d.probability * 100).toFixed(1) + '%';
+  bar.className = 'progress-bar ' + (d.prediction ? 'bg-danger' : 'bg-success');
+  document.getElementById('prob-text').textContent = d.probability.toFixed(4);
+  loadHistory();
+};
+loadHistory();
+</script>
+{% endblock %}

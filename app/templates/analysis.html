@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}可视化分析 - Defect Insight{% endblock %}
+{% block content %}
+<h4 class="mb-3">可视化分析</h4>
+<div class="row g-3 mb-3">
+  <div class="col-sm-4"><div class="card p-3"><h6>缺陷分布</h6><div id="chart-dist" class="chart" style="height:320px"></div></div></div>
+  <div class="col-sm-8"><div class="card p-3"><h6>模块风险排名 Top15（模型预测概率）</h6><div id="chart-risk" class="chart" style="height:320px"></div></div></div>
+</div>
+<div class="card p-3 mb-3">
+  <h6>特征相关性热力图</h6>
+  <div id="chart-corr" class="chart" style="height:560px"></div>
+</div>
+<div class="card p-3">
+  <h6>探索分析图集（离线生成，300dpi）</h6>
+  <div class="row g-3">
+    {% for f in ['01_class_distribution.png', '02_missing_rate.png', '05_defect_density.png', '04_top10_boxplots.png'] %}
+    <div class="col-sm-6"><figure class="mb-0"><img src="/figures/{{ f }}" class="rounded border"></figure></div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/echarts.min.js') }}"></script>
+<script>
+fetch('/api/overview').then(r => r.json()).then(d => {
+  echarts.init(document.getElementById('chart-dist')).setOption({
+    tooltip: { trigger: 'item' },
+    series: [{
+      type: 'pie', radius: ['40%', '70%'],
+      data: [
+        { name: '无缺陷', value: d.class_dist.normal, itemStyle: { color: '#4C72B0' } },
+        { name: '有缺陷', value: d.class_dist.defect, itemStyle: { color: '#C44E52' } }
+      ],
+      label: { formatter: '{b}: {c} ({d}%)' }
+    }]
+  });
+  const risk = d.risk_top.slice().reverse();
+  echarts.init(document.getElementById('chart-risk')).setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: 90, right: 40, top: 10, bottom: 30 },
+    xAxis: { type: 'value', max: 1, name: '缺陷概率' },
+    yAxis: { type: 'category', data: risk.map(r => `模块#${r.row} (LOC=${r.loc})`) },
+    series: [{ type: 'bar', data: risk.map(r => r.probability), itemStyle: { color: '#C44E52' } }]
+  });
+  const labels = d.corr.labels;
+  echarts.init(document.getElementById('chart-corr')).setOption({
+    tooltip: { position: 'top' },
+    grid: { left: 130, right: 60, top: 10, bottom: 90 },
+    xAxis: { type: 'category', data: labels, axisLabel: { rotate: 45 } },
+    yAxis: { type: 'category', data: labels },
+    visualMap: { min: -1, max: 1, calculable: true, orient: 'vertical', right: 0, top: 'center',
+      inRange: { color: ['#2166AC', '#F7F7F7', '#B2182B'] } },
+    series: [{ type: 'heatmap', data: d.corr.values, label: { show: false } }]
+  });
+});
+</script>
+{% endblock %}

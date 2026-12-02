@@ -1,0 +1,21 @@
+# 环境与缓存
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 大文件不进 git（README 说明复现方式）
+data/raw/
+models/
+*.joblib
+
+# 运行时产物
+instance/
+*.db
+*.sqlite3
+
+# 系统文件
+.DS_Store
+Thumbs.db

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}数据管理 - Defect Insight{% endblock %}
+{% block content %}
+<h4 class="mb-3">数据管理</h4>
+<div class="card p-3 mb-3">
+  <h6>上传缺陷数据集（CSV，需含 21 个特征列与 defects 标签列）</h6>
+  <div class="d-flex gap-2 align-items-center">
+    <input type="file" id="file" accept=".csv" class="form-control" style="max-width:420px">
+    <button class="btn btn-primary" id="btn-upload">上传并清洗</button>
+    <button class="btn btn-outline-secondary" id="btn-retrain">重新训练模型</button>
+  </div>
+  <div id="msg" class="mt-2"></div>
+  <div class="form-text">上传会替换当前工作数据集并重新分层切分；重新训练约需 1 分钟。</div>
+</div>
+<div class="card p-3">
+  <h6>当前数据集预览（前 20 行）</h6>
+  <div class="table-responsive" style="max-height:480px">
+    <table class="table table-sm table-striped mb-0" id="preview"></table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const msg = (text, ok) => {
+  document.getElementById('msg').innerHTML =
+    `<div class="alert alert-${ok ? 'success' : 'danger'} py-2 mb-0">${text}</div>`;
+};
+async function loadPreview() {
+  const r = await fetch('/api/preview?limit=20');
+  const d = await r.json();
+  const t = document.getElementById('preview');
+  t.innerHTML = '<thead><tr>' + d.columns.map(c => `<th>${c}</th>`).join('') + '</tr></thead>' +
+    '<tbody>' + d.rows.map(row => '<tr>' + row.map(v => `<td>${v}</td>`).join('') + '</tr>').join('') + '</tbody>';
+}
+document.getElementById('btn-upload').onclick = async () => {
+  const f = document.getElementById('file').files[0];
+  if (!f) return msg('请先选择 CSV 文件', false);
+  const fd = new FormData();
+  fd.append('file', f);
+  msg('上传清洗中…', true);
+  const r = await fetch('/api/upload', { method: 'POST', body: fd });
+  const d = await r.json();
+  if (!r.ok) return msg(d.error, false);
+  msg(`清洗完成：${d.n_rows} 行，缺陷比例 ${(d.defect_rate * 100).toFixed(1)}%`, true);
+  loadPreview();
+};
+document.getElementById('btn-retrain').onclick = async () => {
+  msg('训练中，约需 1 分钟，请勿关闭页面…', true);
+  const r = await fetch('/api/retrain', { method: 'POST' });
+  const d = await r.json();
+  if (!r.ok) return msg(d.error || '训练失败', false);
+  msg(`训练完成，最优模型：${d.best_model}`, true);
+};
+loadPreview();
+</script>
+{% endblock %}

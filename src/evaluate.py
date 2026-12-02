@@ -1,0 +1,76 @@
+"""指标计算与模型图表。"""
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from sklearn.metrics import (
+    ConfusionMatrixDisplay,
+    RocCurveDisplay,
+    accuracy_score,
+    f1_score,
+    recall_score,
+    roc_auc_score,
+)
+
+from .config import FIGURES_DIR, LABEL_COL
+
+plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei"]
+plt.rcParams["axes.unicode_minus"] = False
+DPI = 300
+SCORING = ["roc_auc", "recall", "f1", "accuracy"]
+
+
+def test_metrics(y_true, y_prob, threshold: float = 0.5) -> dict:
+    y_pred = (np.asarray(y_prob) >= threshold).astype(int)
+    return {
+        "test_auc": roc_auc_score(y_true, y_prob),
+        "test_recall": recall_score(y_true, y_pred),
+        "test_f1": f1_score(y_true, y_pred),
+        "test_accuracy": accuracy_score(y_true, y_pred),
+    }
+
+
+def plot_roc_comparison(results: dict, y_test) -> None:
+    fig, ax = plt.subplots(figsize=(7, 6))
+    for name, r in results.items():
+        RocCurveDisplay.from_predictions(
+            y_test, r["y_prob"], name=name, ax=ax
+        )
+    ax.plot([0, 1], [0, 1], "k--", lw=1)
+    ax.set_title("三模型 ROC 曲线对比（测试集）")
+    fig.tight_layout()
+    fig.savefig(FIGURES_DIR / "06_roc_comparison.png", dpi=DPI)
+    plt.close(fig)
+
+
+def plot_confusion_matrix(best_name, best_pipe, X_test, y_test) -> None:
+    fig, ax = plt.subplots(figsize=(5, 4.5))
+    ConfusionMatrixDisplay.from_estimator(
+        best_pipe, X_test, y_test, ax=ax, cmap="Blues", colorbar=False,
+        display_labels=["无缺陷", "有缺陷"],
+    )
+    ax.set_title(f"最优模型混淆矩阵：{best_name}")
+    fig.tight_layout()
+    fig.savefig(FIGURES_DIR / "07_confusion_matrix.png", dpi=DPI)
+    plt.close(fig)
+
+
+def feature_importance(pipe, feature_names: list) -> pd.Series:
+    clf = pipe.named_steps["clf"]
+    if hasattr(clf, "feature_importances_"):
+        values = clf.feature_importances_
+    else:
+        values = np.abs(clf.coef_[0])
+    return pd.Series(values, index=feature_names).sort_values(ascending=False)
+
+
+def plot_feature_importance(best_name, pipe, feature_names: list) -> None:
+    imp = feature_importance(pipe, feature_names).head(10).iloc[::-1]
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ax.barh(imp.index, imp.values, color="#4C72B0")
+    ax.set_title(f"Top10 特征重要性：{best_name}")
+    ax.set_xlabel("重要性")
+    fig.tight_layout()
+    fig.savefig(FIGURES_DIR / "08_feature_importance.png", dpi=DPI)
+    plt.close(fig)

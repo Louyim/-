@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}模型对比 - Defect Insight{% endblock %}
+{% block content %}
+<h4 class="mb-3">模型对比</h4>
+<div class="card p-3 mb-3">
+  <h6>指标表（5 折交叉验证均值 ± 标准差 / 独立测试集）</h6>
+  <div class="table-responsive">
+    <table class="table table-sm table-striped" id="metrics"></table>
+  </div>
+  <div class="form-text">主指标：AUC 与 Recall（漏判缺陷代价高）；最优模型按 CV AUC 选择。</div>
+</div>
+<div class="row g-3">
+  <div class="col-sm-6"><div class="card p-3"><h6>ROC 曲线对比</h6><img src="/figures/06_roc_comparison.png" class="rounded border w-100"></div></div>
+  <div class="col-sm-6"><div class="card p-3"><h6>最优模型混淆矩阵</h6><img src="/figures/07_confusion_matrix.png" class="rounded border w-100"></div></div>
+  <div class="col-sm-6"><div class="card p-3"><h6>Top10 特征重要性</h6><img src="/figures/08_feature_importance.png" class="rounded border w-100"></div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+fetch('/api/metrics').then(r => r.json()).then(rows => {
+  const cols = [
+    ['model', '模型'],
+    ['cv_roc_auc_mean', 'CV AUC'], ['cv_recall_mean', 'CV Recall'],
+    ['cv_f1_mean', 'CV F1'], ['cv_accuracy_mean', 'CV Acc'],
+    ['test_auc', '测试 AUC'], ['test_recall', '测试 Recall'],
+    ['test_f1', '测试 F1'], ['test_accuracy', '测试 Acc']
+  ];
+  const t = document.getElementById('metrics');
+  t.innerHTML = '<thead><tr>' + cols.map(c => `<th>${c[1]}</th>`).join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + cols.map(c => {
+      const v = r[c[0]];
+      return `<td>${typeof v === 'number' ? v.toFixed(4) : v}</td>`;
+    }).join('') + '</tr>').join('') + '</tbody>';
+});
+</script>
+{% endblock %}
