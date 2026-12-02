@@ -26,7 +26,7 @@ mkdir -p data/raw
 curl -L -o data/raw/jm1.arff https://raw.githubusercontent.com/ApoorvaKrisna/NASA-promise-dataset-repository/main/jm1.arff
 ```
 
-`data/raw/` 与 `models/` 按任务书要求不进 git；克隆仓库后执行上面命令 + 下面的训练命令即可完整复现。
+仓库已包含原始数据与最优模型，克隆后无需下载和训练即可直接启动演示；如需从零复现，执行上面下载命令与下面的训练命令。
 
 ## 启动（三条命令）
 
@@ -63,11 +63,11 @@ pytest -q                         # 19 个测试用例
 
 ```
 defect-insight/
-  data/raw/            # 原始 JM1（不进 git）
+  data/raw/            # 原始 JM1（已进 git）
   data/processed/      # clean.csv + split_index.csv
   src/                 # config / data_io / check_data / preprocess / eda / train / evaluate / predict
   app/                 # Flask 入口 + 5 页面模板 + 本地化静态资源
-  models/              # joblib 最优模型（不进 git，python -m src.train 复现）
+  models/              # joblib 最优模型（已进 git，python -m src.train 可重新复现）
   results/             # metrics.csv + figures/（8 张 300dpi 图）
   tests/               # pytest（19 用例，核心模块覆盖率 83%）
   docs/                # 测试用例表 / 演示脚本 / 截图

@@ -6,12 +6,7 @@ __pycache__/
 .coverage
 htmlcov/
 
-# 大文件不进 git（README 说明复现方式）
-data/raw/
-models/
-*.joblib
-
-# 运行时产物
+# 运行时产物（启动时自动创建）
 instance/
 *.db
 *.sqlite3
