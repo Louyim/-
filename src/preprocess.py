@@ -1,6 +1,6 @@
 """清洗与切分：python -m src.preprocess
 
-流程：中位数填充 → 去重 → 矛盾样本处理 → 标签 0/1 → 分层 8:2 切分。
+流程：中位数填充 → 矛盾样本多数投票 → 去重 → 标签 0/1 → 分层 8:2 切分。
 输出 data/processed/clean.csv 与 split_index.csv。
 """
 import sys

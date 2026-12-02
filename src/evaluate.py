@@ -45,9 +45,12 @@ def plot_roc_comparison(results: dict, y_test) -> None:
 
 
 def plot_confusion_matrix(best_name, best_pipe, X_test, y_test) -> None:
+    # 与 test_metrics / predict.py 保持一致的概率阈值规则（≥0.5 判缺陷），
+    # 避免 predict() 在概率恰为 0.5 时按平局判负导致图表与 metrics.csv 不一致
+    y_pred = (best_pipe.predict_proba(X_test)[:, 1] >= 0.5).astype(int)
     fig, ax = plt.subplots(figsize=(5, 4.5))
-    ConfusionMatrixDisplay.from_estimator(
-        best_pipe, X_test, y_test, ax=ax, cmap="Blues", colorbar=False,
+    ConfusionMatrixDisplay.from_predictions(
+        y_test, y_pred, ax=ax, cmap="Blues", colorbar=False,
         display_labels=["无缺陷", "有缺陷"],
     )
     ax.set_title(f"最优模型混淆矩阵：{best_name}")
