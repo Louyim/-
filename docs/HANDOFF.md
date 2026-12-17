@@ -54,7 +54,7 @@ flask --app app.app run --port 5000    # 打开 http://127.0.0.1:5000
 | 论文第 3、4 章初稿 | ✅ docs/thesis/（与新版系统无冲突） |
 | 论文第 5、6 章初稿 | ✅ docs/thesis/（2026-12-17 已按新版 7 页面/43 用例修订） |
 | 论文第 1、2、7 章 + 中英文摘要 + 参考文献 | ✅ docs/thesis/（2026-12-17 完成初稿，全文七章齐了） |
-| **两张待补图**：建模闭环流程图（图 2-1）、系统架构图（图 5-0） | ❌ 未画 |
+| 建模闭环流程图（图 2-1）、系统架构图（图 5-0） | ✅ results/figures/09、10.png（src/diagrams.py 可重生成） |
 | 可选加分项：KC1/PC1 跨数据集泛化实验 | ❌ 未做（非必需） |
 
 ## 4. 目录结构与常用命令
@@ -69,7 +69,7 @@ defect-insight/
 ├── data/raw/       jm1.arff（NASA MDP，PROMISE）
 ├── data/processed/ clean.csv + split_index.csv（清洗与切分产物）
 ├── models/         best_model.joblib + model_meta.json
-├── results/        metrics.csv + roc_data.json（前端交互 ROC）+ figures/01–08.png
+├── results/        metrics.csv + roc_data.json（前端交互 ROC）+ figures/01–10.png
 └── docs/           任务书 docx / thesis_outline.md / test_cases.md / demo_script.md / screenshots/ / 本文档
 ```
 
@@ -77,6 +77,7 @@ defect-insight/
 python -m src.check_data     # 原始数据统计
 python -m src.preprocess     # 清洗 + 分层切分（覆盖 data/processed/）
 python -m src.eda            # 重生成 5 张 EDA 图
+python -m src.diagrams       # 重生成论文流程图/架构图（09、10）
 python -m src.train          # 三模型 CV + 测试集评估，重生成 metrics.csv、图 06–08、models/
 python -m src.predict --json '{"loc": 100, ...}'   # 离线单条预测（21 特征）
 pytest -q                    # 43 用例
@@ -121,10 +122,10 @@ pytest --cov=src.preprocess --cov=src.predict --cov=src.quality --cov=src.report
 - 图表映射速查：图 3-1=02_missing_rate，3-2=01_class_distribution，3-3=03_correlation_heatmap，3-4=04_top10_boxplots，3-5=05_defect_density；图 4-1=06_roc_comparison，4-2=07_confusion_matrix，4-3=08_feature_importance；表 4-2=metrics.csv 转三线表；图 5-1…5-7=docs/screenshots/01…07（06_batch 批量、07_report 报告）；表 6-1 摘录 test_cases.md。
 - 产出形式建议：Markdown 初稿放 `docs/thesis/`（每章一个文件），最终排版 docx 可用 office 类工具生成；**先和用户确认产出格式与存放位置**。
 
-### 6.2 补两张图（可 AI 代画，半天内）
+### 6.2 补两张图（已完成，以下留档）
 - 图 2-1 缺陷预测建模闭环流程图：数据→清洗→切分→Pipeline 训练→CV/测试评估→joblib 部署→Flask 预测→落库/导出。
 - 图 5-0 系统总体架构图：B/S 三层（Jinja2 模板层 / Flask 路由层 / src 算法层）+ SQLite + 本地静态资源。
-- 工具不限（matplotlib / mermaid 渲染 / drawio 导出 png 均可），300dpi、中文标注、风格与 results/figures 一致；画完放 `results/figures/` 并更新提纲中的"待补"标记。
+- 已用 matplotlib 画好（src/diagrams.py），300dpi、中文标注；论文与提纲中的"待补"标记已更新为文件映射。
 
 ### 6.3 可选加分项（先问用户要不要做）
 - KC1/PC1 跨数据集泛化实验（PROMISE 可下载，复用现有 pipeline，工作量约半天）；做了写进 7.2 展望或第 4 章补充节。

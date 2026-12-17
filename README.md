@@ -58,6 +58,7 @@ flask --app app.app run --port 5000
 ```bash
 python -m src.check_data          # 数据完整性统计
 python -m src.eda                 # 重新生成 5 张探索分析图
+python -m src.diagrams            # 重新生成论文流程图与系统架构图
 python -m src.predict --json "{\"loc\": 31, ...}"   # 离线单条预测
 pytest -q                         # 43 个测试用例
 ```
@@ -90,7 +91,7 @@ defect-insight/
                        # + features（特征中文名）/ quality（风险分级/解释/优先级/覆盖）/ report（Excel 报告）
   app/                 # Flask 入口 + 7 页面模板 + 本地化静态资源（css/app.css、js/app.js）
   models/              # joblib 最优模型（已进 git，python -m src.train 可重新复现）
-  results/             # metrics.csv + roc_data.json + figures/（8 张 300dpi 图）
+  results/             # metrics.csv + roc_data.json + figures/（10 张 300dpi 图，含论文流程图/架构图）
   tests/               # pytest（43 用例，核心模块覆盖率 92%）
   docs/                # 测试用例表 / 演示脚本 / 截图
 ```
