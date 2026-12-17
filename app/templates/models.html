@@ -1,36 +1,120 @@
 {% extends "base.html" %}
-{% block title %}模型对比 - Defect Insight{% endblock %}
+{% block title %}模型评估{% endblock %}
+{% block heading %}模型评估与对比{% endblock %}
 {% block content %}
-<h4 class="mb-3">模型对比</h4>
-<div class="card p-3 mb-3">
-  <h6>指标表（5 折交叉验证均值 ± 标准差 / 独立测试集）</h6>
-  <div class="table-responsive">
-    <table class="table table-sm table-striped" id="metrics"></table>
+<div class="row g-3 mb-3" id="cards"></div>
+
+<div class="card mb-3">
+  <div class="card-header"><h6 class="card-title"><i class="bi bi-table"></i>三模型指标对比</h6>
+    <span class="card-sub">5 折分层交叉验证（均值 ± 标准差）与独立测试集</span></div>
+  <div class="table-responsive"><table class="table" id="metrics"></table></div>
+  <div class="card-body small text-muted pt-2">
+    <i class="bi bi-info-circle me-1"></i>主指标为 AUC 与召回率：漏掉一个有缺陷模块（漏测）的代价远高于多测一个正常模块，因此不能只看准确率。最优模型按交叉验证 AUC 选择。
   </div>
-  <div class="form-text">主指标：AUC 与 Recall（漏判缺陷代价高）；最优模型按 CV AUC 选择。</div>
 </div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-graph-up"></i>ROC 曲线对比（测试集）</h6></div>
+    <div class="card-body"><div id="chart-roc" class="chart" style="height:360px"></div></div>
+  </div></div>
+  <div class="col-lg-6"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-bar-chart-steps"></i>各模型指标雷达图</h6></div>
+    <div class="card-body"><div id="chart-radar" class="chart" style="height:360px"></div></div>
+  </div></div>
+</div>
+
 <div class="row g-3">
-  <div class="col-sm-6"><div class="card p-3"><h6>ROC 曲线对比</h6><img src="/figures/06_roc_comparison.png" class="rounded border w-100"></div></div>
-  <div class="col-sm-6"><div class="card p-3"><h6>最优模型混淆矩阵</h6><img src="/figures/07_confusion_matrix.png" class="rounded border w-100"></div></div>
-  <div class="col-sm-6"><div class="card p-3"><h6>Top10 特征重要性</h6><img src="/figures/08_feature_importance.png" class="rounded border w-100"></div></div>
+  <div class="col-lg-5"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-grid"></i>最优模型混淆矩阵</h6><span class="card-sub" id="cm-sub"></span></div>
+    <div class="card-body"><div id="chart-cm" class="chart" style="height:320px"></div><div class="small text-muted" id="cm-note"></div></div>
+  </div></div>
+  <div class="col-lg-7"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-sort-down"></i>Top10 特征重要性</h6></div>
+    <div class="card-body"><div id="chart-imp" class="chart" style="height:340px"></div></div>
+  </div></div>
 </div>
 {% endblock %}
 {% block scripts %}
 <script>
-fetch('/api/metrics').then(r => r.json()).then(rows => {
-  const cols = [
-    ['model', '模型'],
-    ['cv_roc_auc_mean', 'CV AUC'], ['cv_recall_mean', 'CV Recall'],
-    ['cv_f1_mean', 'CV F1'], ['cv_accuracy_mean', 'CV Acc'],
-    ['test_auc', '测试 AUC'], ['test_recall', '测试 Recall'],
-    ['test_f1', '测试 F1'], ['test_accuracy', '测试 Acc']
+const ROC_COLORS = { LogisticRegression: '#f59e0b', RandomForest: COLORS.primary, XGBoost: '#10b981' };
+
+Promise.all([getJSON('/api/metrics'), getJSON('/api/model-detail')]).then(([rows, detail]) => {
+  const best = detail.best_model;
+  const b = rows.find(r => r.model === best);
+  const cards = [
+    ['bi-award', 'bg-soft-blue', '最优模型', MODEL_CN[best] || best, best],
+    ['bi-graph-up', 'bg-soft-green', '测试集 AUC', b.test_auc.toFixed(3), '0.5 为随机猜测'],
+    ['bi-bullseye', 'bg-soft-red', '测试集召回率', pct(b.test_recall), '真实缺陷被识别的比例'],
+    ['bi-check2-circle', 'bg-soft-purple', '测试集准确率', pct(b.test_accuracy), '训练于 ' + detail.trained_at],
   ];
-  const t = document.getElementById('metrics');
-  t.innerHTML = '<thead><tr>' + cols.map(c => `<th>${c[1]}</th>`).join('') + '</tr></thead><tbody>' +
-    rows.map(r => '<tr>' + cols.map(c => {
-      const v = r[c[0]];
-      return `<td>${typeof v === 'number' ? v.toFixed(4) : v}</td>`;
-    }).join('') + '</tr>').join('') + '</tbody>';
+  document.getElementById('cards').innerHTML = cards.map(([icon, bg, label, value, hint]) =>
+    `<div class="col-sm-6 col-xl-3"><div class="card stat-card"><div class="stat-icon ${bg}"><i class="bi ${icon}"></i></div>
+      <div><div class="stat-label">${label}</div><div class="stat-value sm">${value}</div><div class="stat-hint">${esc(hint)}</div></div></div></div>`).join('');
+
+  const cv = k => r => `${r[k + '_mean'].toFixed(4)} <span class="text-muted small">±${r[k + '_std'].toFixed(4)}</span>`;
+  const cols = [
+    ['模型', r => `${esc(modelName(r.model))}${r.model === best ? ' <span class="badge text-bg-primary">最优</span>' : ''}`],
+    ['交叉验证 AUC', cv('cv_roc_auc')], ['交叉验证召回率', cv('cv_recall')],
+    ['测试集 AUC', r => r.test_auc.toFixed(4)], ['测试集召回率', r => r.test_recall.toFixed(4)],
+    ['测试集 F1', r => r.test_f1.toFixed(4)], ['测试集准确率', r => r.test_accuracy.toFixed(4)],
+  ];
+  document.getElementById('metrics').innerHTML =
+    '<thead><tr>' + cols.map(c => `<th>${c[0]}</th>`).join('') + '</tr></thead><tbody>' +
+    rows.map(r => `<tr class="${r.model === best ? 'best-row' : ''}">` + cols.map(c => `<td class="nowrap">${c[1](r)}</td>`).join('') + '</tr>').join('') + '</tbody>';
+
+  const rocSeries = Object.entries(detail.roc).map(([name, r]) => ({
+    name: `${MODEL_CN[name] || name}（AUC ${r.auc.toFixed(3)}）`, type: 'line', showSymbol: false,
+    data: r.points, lineStyle: { width: name === best ? 3 : 2 }, itemStyle: { color: ROC_COLORS[name] }
+  }));
+  rocSeries.push({ name: '随机猜测', type: 'line', data: [[0, 0], [1, 1]], showSymbol: false,
+    lineStyle: { type: 'dashed', color: '#94a3b8' }, itemStyle: { color: '#94a3b8' } });
+  if (!Object.keys(detail.roc).length) {
+    document.getElementById('chart-roc').outerHTML = '<img src="/figures/06_roc_comparison.png" class="w-100 rounded" alt="ROC 曲线">';
+  } else chart('chart-roc').setOption({
+    tooltip: { trigger: 'axis', valueFormatter: v => typeof v === 'number' ? v.toFixed(3) : v },
+    legend: { bottom: 0 },
+    grid: { left: 55, right: 20, top: 35, bottom: 95 },
+    xAxis: { type: 'value', min: 0, max: 1, name: '假正率（误报率）', nameLocation: 'middle', nameGap: 28 },
+    yAxis: { type: 'value', min: 0, max: 1, name: '真正率（召回率）', nameTextStyle: { align: 'left' } },
+    series: rocSeries
+  });
+
+  chart('chart-radar').setOption({
+    tooltip: {},
+    legend: { bottom: 0 },
+    radar: { radius: '62%', indicator: [
+      { name: 'AUC', max: 1 }, { name: '召回率', max: 1 }, { name: 'F1', max: 1 }, { name: '准确率', max: 1 }
+    ] },
+    series: [{ type: 'radar', data: rows.map(r => ({
+      name: MODEL_CN[r.model] || r.model, value: [r.test_auc, r.test_recall, r.test_f1, r.test_accuracy],
+      itemStyle: { color: ROC_COLORS[r.model] }, areaStyle: { opacity: r.model === best ? 0.2 : 0.05 }
+    })) }]
+  });
+
+  const cm = detail.confusion;
+  document.getElementById('cm-sub').textContent = `${MODEL_CN[best] || best} · 阈值 0.5`;
+  chart('chart-cm').setOption({
+    tooltip: { formatter: p => `${['实际无缺陷', '实际有缺陷'][p.value[1]]} → ${['预测无缺陷', '预测有缺陷'][p.value[0]]}：${p.value[2]} 个` },
+    grid: { left: 90, right: 20, top: 10, bottom: 50 },
+    xAxis: { type: 'category', data: ['预测无缺陷', '预测有缺陷'], name: '预测类别', nameLocation: 'middle', nameGap: 30 },
+    yAxis: { type: 'category', data: ['实际无缺陷', '实际有缺陷'], inverse: true },
+    visualMap: { show: false, min: 0, max: Math.max(cm.tn, cm.fp, cm.fn, cm.tp), inRange: { color: ['#eff6ff', '#1d4ed8'] } },
+    series: [{ type: 'heatmap', data: [[0, 0, cm.tn], [1, 0, cm.fp], [0, 1, cm.fn], [1, 1, cm.tp]],
+      label: { show: true, fontSize: 18, fontWeight: 'bold', formatter: p => p.value[2] } }]
+  });
+  document.getElementById('cm-note').innerHTML =
+    `测试集 ${cm.tn + cm.fp + cm.fn + cm.tp} 个模块中，${cm.tp + cm.fn} 个真实有缺陷，模型识别出 ${cm.tp} 个，漏判 ${cm.fn} 个；误报 ${cm.fp} 个。`;
+
+  const imp = detail.importance.slice().reverse();
+  chart('chart-imp').setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: 150, right: 40, top: 10, bottom: 25 },
+    xAxis: { type: 'value', name: '重要性' },
+    yAxis: { type: 'category', data: imp.map(i => `${i.name}（${i.feature}）`) },
+    series: [{ type: 'bar', data: imp.map(i => i.value), itemStyle: { color: '#6366f1', borderRadius: [0, 4, 4, 0] },
+      label: { show: true, position: 'right', formatter: p => p.value.toFixed(3) } }]
+  });
 });
 </script>
 {% endblock %}

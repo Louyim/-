@@ -1,4 +1,6 @@
 """指标计算与模型图表。"""
+import json
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -11,9 +13,11 @@ from sklearn.metrics import (
     f1_score,
     recall_score,
     roc_auc_score,
+    roc_curve,
 )
 
-from .config import FIGURES_DIR, LABEL_COL
+from .config import FIGURES_DIR, LABEL_COL, ROC_JSON
+from .features import cn_name
 
 plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei"]
 plt.rcParams["axes.unicode_minus"] = False
@@ -31,6 +35,17 @@ def test_metrics(y_true, y_prob, threshold: float = 0.5) -> dict:
     }
 
 
+def save_roc_data(results: dict, y_test) -> None:
+    data = {}
+    for name, r in results.items():
+        fpr, tpr, _ = roc_curve(y_test, r["y_prob"])
+        data[name] = {
+            "auc": round(float(r["test"]["test_auc"]), 4),
+            "points": [[round(float(a), 4), round(float(b), 4)] for a, b in zip(fpr, tpr)],
+        }
+    ROC_JSON.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
 def plot_roc_comparison(results: dict, y_test) -> None:
     fig, ax = plt.subplots(figsize=(7, 6))
     for name, r in results.items():
@@ -38,6 +53,8 @@ def plot_roc_comparison(results: dict, y_test) -> None:
             y_test, r["y_prob"], name=name, ax=ax
         )
     ax.plot([0, 1], [0, 1], "k--", lw=1)
+    ax.set_xlabel("假正率 FPR")
+    ax.set_ylabel("真正率 TPR（召回率）")
     ax.set_title("三模型 ROC 曲线对比（测试集）")
     fig.tight_layout()
     fig.savefig(FIGURES_DIR / "06_roc_comparison.png", dpi=DPI)
@@ -53,6 +70,8 @@ def plot_confusion_matrix(best_name, best_pipe, X_test, y_test) -> None:
         y_test, y_pred, ax=ax, cmap="Blues", colorbar=False,
         display_labels=["无缺陷", "有缺陷"],
     )
+    ax.set_xlabel("预测类别")
+    ax.set_ylabel("真实类别")
     ax.set_title(f"最优模型混淆矩阵：{best_name}")
     fig.tight_layout()
     fig.savefig(FIGURES_DIR / "07_confusion_matrix.png", dpi=DPI)
@@ -70,8 +89,9 @@ def feature_importance(pipe, feature_names: list) -> pd.Series:
 
 def plot_feature_importance(best_name, pipe, feature_names: list) -> None:
     imp = feature_importance(pipe, feature_names).head(10).iloc[::-1]
+    labels = [f"{cn_name(f)}（{f}）" for f in imp.index]
     fig, ax = plt.subplots(figsize=(8, 5))
-    ax.barh(imp.index, imp.values, color="#4C72B0")
+    ax.barh(labels, imp.values, color="#4C72B0")
     ax.set_title(f"Top10 特征重要性：{best_name}")
     ax.set_xlabel("重要性")
     fig.tight_layout()

@@ -1,56 +1,130 @@
 {% extends "base.html" %}
-{% block title %}数据管理 - Defect Insight{% endblock %}
+{% block title %}数据管理{% endblock %}
+{% block heading %}数据管理{% endblock %}
 {% block content %}
-<h4 class="mb-3">数据管理</h4>
-<div class="card p-3 mb-3">
-  <h6>上传缺陷数据集（CSV，需含 21 个特征列与 defects 标签列）</h6>
-  <div class="d-flex gap-2 align-items-center">
-    <input type="file" id="file" accept=".csv" class="form-control" style="max-width:420px">
-    <button class="btn btn-primary" id="btn-upload">上传并清洗</button>
-    <button class="btn btn-outline-secondary" id="btn-retrain">重新训练模型</button>
+<div class="row g-3 mb-3" id="summary"></div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header"><h6 class="card-title"><i class="bi bi-cloud-upload"></i>上传训练数据集</h6></div>
+      <div class="card-body">
+        <label class="drop-zone d-block">
+          <i class="bi bi-file-earmark-arrow-up"></i>
+          <div class="fw-semibold mt-1">点击选择 CSV 文件</div>
+          <div class="small text-muted" id="file-name">需含 21 个度量列与 defects 标签列（true/false 或 0/1）</div>
+          <input type="file" id="file" accept=".csv" class="visually-hidden" aria-label="选择 CSV 文件">
+        </label>
+        <div class="d-flex gap-2 mt-3">
+          <button class="btn btn-primary flex-grow-1" id="btn-upload"><i class="bi bi-funnel me-1"></i>上传并清洗</button>
+          <button class="btn btn-outline-primary" id="btn-retrain"><i class="bi bi-arrow-repeat me-1"></i>重新训练模型</button>
+        </div>
+        <div id="msg" class="mt-3"></div>
+      </div>
+    </div>
   </div>
-  <div id="msg" class="mt-2"></div>
-  <div class="form-text">上传会替换当前工作数据集并重新分层切分；重新训练约需 1 分钟。</div>
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header"><h6 class="card-title"><i class="bi bi-diagram-3"></i>数据处理流程</h6></div>
+      <div class="card-body">
+        <div class="row g-2 text-center small">
+          {% for icon, title, desc in [
+            ('bi-upload', '上传', '校验文件与列名'),
+            ('bi-magic', '缺失值填充', '按列中位数'),
+            ('bi-shuffle', '矛盾样本处理', '多数投票，平局剔除'),
+            ('bi-files', '去重', '删除完全重复行'),
+            ('bi-scissors', '分层切分', '训练 8 : 测试 2'),
+            ('bi-cpu', '模型训练', '三模型 5 折交叉验证'),
+          ] %}
+          <div class="col-4 col-md-2">
+            <div class="border rounded-3 p-2 h-100">
+              <i class="bi {{ icon }} fs-4 text-primary"></i>
+              <div class="fw-semibold mt-1">{{ title }}</div>
+              <div class="text-muted" style="font-size:.72rem">{{ desc }}</div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="small text-muted mt-3">
+          <i class="bi bi-exclamation-circle me-1"></i>上传会替换当前工作数据集；SMOTE 过采样只在训练折内进行，测试集保持原始分布，避免数据泄漏。重新训练约需 1 分钟。
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
-<div class="card p-3">
-  <h6>当前数据集预览（前 20 行）</h6>
-  <div class="table-responsive" style="max-height:480px">
-    <table class="table table-sm table-striped mb-0" id="preview"></table>
-  </div>
+
+<div class="card mb-3">
+  <div class="card-header"><h6 class="card-title"><i class="bi bi-table"></i>特征说明与统计</h6><span class="card-sub">21 个静态代码度量</span></div>
+  <div class="table-wrap" style="max-height:380px"><table class="table table-hover" id="stats"></table></div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h6 class="card-title"><i class="bi bi-eye"></i>数据预览</h6><span class="card-sub" id="preview-sub"></span></div>
+  <div class="table-wrap" style="max-height:420px"><table class="table table-sm table-striped" id="preview"></table></div>
 </div>
 {% endblock %}
 {% block scripts %}
 <script>
+const fileInput = document.getElementById('file');
+fileInput.onchange = () => {
+  document.getElementById('file-name').textContent = fileInput.files[0] ? '已选择：' + fileInput.files[0].name : '';
+};
 const msg = (text, ok) => {
   document.getElementById('msg').innerHTML =
-    `<div class="alert alert-${ok ? 'success' : 'danger'} py-2 mb-0">${text}</div>`;
+    `<div class="alert alert-${ok ? 'success' : 'danger'} py-2 mb-0 small">${esc(text)}</div>`;
 };
-async function loadPreview() {
-  const r = await fetch('/api/preview?limit=20');
-  const d = await r.json();
-  const t = document.getElementById('preview');
-  t.innerHTML = '<thead><tr>' + d.columns.map(c => `<th>${c}</th>`).join('') + '</tr></thead>' +
-    '<tbody>' + d.rows.map(row => '<tr>' + row.map(v => `<td>${v}</td>`).join('') + '</tr>').join('') + '</tbody>';
+
+async function loadSummary() {
+  const d = await getJSON('/api/data-summary');
+  const cards = [
+    ['bi-boxes', 'bg-soft-blue', '模块数', d.n_rows.toLocaleString()],
+    ['bi-sliders', 'bg-soft-cyan', '特征数', d.n_features],
+    ['bi-bug', 'bg-soft-red', '缺陷率', pct(d.defect_rate)],
+    ['bi-scissors', 'bg-soft-amber', '训练 / 测试', `${d.n_train} / ${d.n_test}`],
+  ];
+  document.getElementById('summary').innerHTML = cards.map(([icon, bg, label, value]) =>
+    `<div class="col-sm-6 col-xl-3"><div class="card stat-card"><div class="stat-icon ${bg}"><i class="bi ${icon}"></i></div>
+      <div><div class="stat-label">${label}</div><div class="stat-value">${value}</div></div></div></div>`).join('');
+  document.getElementById('stats').innerHTML =
+    '<thead><tr><th>特征</th><th>中文名</th><th>分组</th><th>最小值</th><th>中位数</th><th>平均值</th><th>最大值</th></tr></thead><tbody>' +
+    d.stats.map(s => `<tr><td><code>${esc(s.feature)}</code></td><td class="nowrap">${esc(s.name)}</td><td class="small text-muted nowrap">${esc(s.group)}</td>
+      <td>${s.min}</td><td>${s.median}</td><td>${s.mean}</td><td>${s.max}</td></tr>`).join('') + '</tbody>';
 }
+
+async function loadPreview() {
+  const d = await getJSON('/api/preview?limit=50');
+  document.getElementById('preview-sub').textContent = `前 50 行 / 共 ${d.total} 行`;
+  document.getElementById('preview').innerHTML =
+    '<thead><tr>' + d.columns.map((c, i) => `<th title="${esc(c)}">${esc(d.names[i])}</th>`).join('') + '</tr></thead><tbody>' +
+    d.rows.map(row => '<tr>' + row.map((v, i) => d.columns[i] === 'defects'
+      ? `<td>${v ? '<span class="text-high">是</span>' : '否'}</td>` : `<td>${esc(v)}</td>`).join('') + '</tr>').join('') + '</tbody>';
+}
+
 document.getElementById('btn-upload').onclick = async () => {
-  const f = document.getElementById('file').files[0];
+  const f = fileInput.files[0];
   if (!f) return msg('请先选择 CSV 文件', false);
   const fd = new FormData();
   fd.append('file', f);
-  msg('上传清洗中…', true);
-  const r = await fetch('/api/upload', { method: 'POST', body: fd });
-  const d = await r.json();
-  if (!r.ok) return msg(d.error, false);
-  msg(`清洗完成：${d.n_rows} 行，缺陷比例 ${(d.defect_rate * 100).toFixed(1)}%`, true);
-  loadPreview();
+  loading(true, '正在上传并清洗…');
+  try {
+    const d = await getJSON('/api/upload', { method: 'POST', body: fd });
+    msg(`清洗完成：原始 ${d.n_raw} 行，清洗后 ${d.n_rows} 行（删除 ${d.n_removed} 行），缺陷比例 ${pct(d.defect_rate)}。建议点击「重新训练模型」。`, true);
+    loadSummary(); loadPreview();
+  } catch (err) { msg(err.message, false); }
+  finally { loading(false); }
 };
+
 document.getElementById('btn-retrain').onclick = async () => {
-  msg('训练中，约需 1 分钟，请勿关闭页面…', true);
-  const r = await fetch('/api/retrain', { method: 'POST' });
-  const d = await r.json();
-  if (!r.ok) return msg(d.error || '训练失败', false);
-  msg(`训练完成，最优模型：${d.best_model}`, true);
+  if (!confirm('重新训练约需 1 分钟，训练完成后将替换当前模型，确定继续？')) return;
+  loading(true, '模型训练中，约需 1 分钟，请勿关闭页面…');
+  try {
+    const d = await getJSON('/api/retrain', { method: 'POST' });
+    msg(`训练完成，最优模型：${modelName(d.best_model)}`, true);
+  } catch (err) { msg(err.message, false); }
+  finally { loading(false); }
 };
+
+loadSummary();
 loadPreview();
 </script>
 {% endblock %}

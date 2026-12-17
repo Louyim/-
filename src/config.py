@@ -11,6 +11,7 @@ MODELS_DIR = BASE_DIR / "models"
 RESULTS_DIR = BASE_DIR / "results"
 FIGURES_DIR = RESULTS_DIR / "figures"
 METRICS_CSV = RESULTS_DIR / "metrics.csv"
+ROC_JSON = RESULTS_DIR / "roc_data.json"
 
 SEED = 42
 TEST_SIZE = 0.2

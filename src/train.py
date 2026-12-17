@@ -32,6 +32,7 @@ from .evaluate import (
     plot_confusion_matrix,
     plot_feature_importance,
     plot_roc_comparison,
+    save_roc_data,
     test_metrics,
 )
 
@@ -103,6 +104,7 @@ def main() -> None:
     best_pipe = pipes[best_name]
     print(f"\n最优模型（按 CV AUC）: {best_name}")
 
+    save_roc_data(results, y_test)
     plot_roc_comparison(results, y_test)
     plot_confusion_matrix(best_name, best_pipe, X_test, y_test)
     plot_feature_importance(best_name, best_pipe, feature_cols)

@@ -40,11 +40,15 @@ def predict_one(features: dict) -> dict:
     X = pd.DataFrame([row], columns=meta["features"])
     prob = float(model.predict_proba(X)[0, 1])
     threshold = meta.get("threshold", 0.5)
+    from .quality import risk_level
+    level = risk_level(prob)
+    pred = int(prob >= threshold)
     return {
         "model": meta["model_name"],
         "probability": round(prob, 6),
-        "prediction": int(prob >= threshold),
-        "conclusion": "高风险（存在缺陷）" if prob >= threshold else "低风险（未发现缺陷）",
+        "prediction": pred,
+        "risk_level": level,
+        "conclusion": f"{level}（判定{'有' if pred else '无'}缺陷）",
     }
 
 

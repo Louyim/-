@@ -1,7 +1,7 @@
 # AI 交接文档（Handoff）
 
 > 本文档写给**接手本项目的 AI 助手**：读完这一份 + 仓库内文件，即可在任意新电脑上完整复现系统并继续完成毕业论文的全部剩余工作，无需任何历史对话。
-> 最后更新：2026-12-02，对应提交 `0a858ef`。
+> 最后更新：2026-12-17（系统大改版：左侧菜单后台 + 批量优先级 + 风险解释 + 质量报告，7 页面 / 43 用例）。
 
 ---
 
@@ -10,7 +10,7 @@
 - **用户**：数据科学与大数据技术专业本科生（2027 届），求职方向为软件测试。
 - **任务**：毕业设计《基于机器学习的软件缺陷预测与测试质量分析系统的设计与实现》。
 - **依据**：任务书 `docs/毕业设计任务书-软件缺陷预测与测试质量分析系统.docx`（已按用户确认修订过 6 处不合理项 + 清洗顺序表述 + git 收录策略，**以仓库内这份为准**）。
-- **最终交付**：① 可运行的代码系统（已完成）；② 一篇约 1.4 万字的毕业论文（**提纲已完成，正文未写——这是主要剩余工作**）；③ 答辩演示材料（已完成）。
+- **最终交付**：① 可运行的代码系统（已完成，2026-12-17 大改版）；② 一篇约 1.4 万字的毕业论文（**第 3–6 章初稿已写，第 5、6 章需按新版系统修订；第 1、2、7 章与摘要未写**）；③ 答辩演示材料（已完成）。
 - **仓库**：https://github.com/Louyim/-.git （公开，默认分支 `main`，用户 GitHub 账号 `Louyim`）。仓库自包含：原始数据、训练好的模型、全部图表文档都在 git 里。
 
 ## 2. 新电脑环境搭建（从零到可运行）
@@ -43,13 +43,17 @@ flask --app app.app run --port 5000    # 打开 http://127.0.0.1:5000
 | 数据检查 / 清洗 / 切分（seed=42 可复现） | ✅ src/check_data.py、preprocess.py |
 | EDA 5 张图 + 评估 3 张图（300dpi） | ✅ results/figures/01–08.png |
 | 三模型对比训练，最优 RandomForest 已保存 | ✅ src/train.py、models/ |
-| Flask 系统 5 页面 + 上传/重训/预测/导出 API | ✅ app/ |
-| pytest 19 用例全绿，覆盖率 83% | ✅ tests/ |
-| 浏览器全流程验收（上传→分析→预测→导出，0 控制台错误） | ✅ docs/screenshots/01–05.png |
-| 测试用例文档 21 条 + 3 分钟答辩演示脚本 | ✅ docs/test_cases.md、demo_script.md |
+| Flask 系统 7 页面（左侧菜单后台）+ 上传/重训/预测/批量/报告/导出 API | ✅ app/ |
+| 批量预测 + 测试优先级、风险原因解释、测试质量分析报告（Excel 4 表） | ✅ src/quality.py、report.py、features.py |
+| pytest 43 用例全绿，核心模块覆盖率 92%（quality/report 100%） | ✅ tests/ |
+| 浏览器全流程验收（上传→分析→预测→批量→报告→导出，0 控制台错误） | ✅ docs/screenshots/01–07.png |
+| 测试用例文档 32 条 | ✅ docs/test_cases.md |
+| 3 分钟答辩演示脚本 | ⚠️ docs/demo_script.md 仍按旧版 5 页面写，需补批量/报告演示段 |
 | README（安装/命令/指标/设计说明） | ✅ README.md |
 | **毕业论文提纲**（7 章、字数预算、图表映射、14 条参考文献） | ✅ docs/thesis_outline.md |
-| **论文正文初稿** | ❌ 未开始 —— 剩余工作主体 |
+| 论文第 3、4 章初稿 | ✅ docs/thesis/（与新版系统无冲突） |
+| 论文第 5、6 章初稿 | ⚠️ docs/thesis/ 已写，但按旧版 5 页面/19 用例写，**需修订** |
+| 论文第 1、2、7 章 + 摘要 | ❌ 未写 |
 | **两张待补图**：建模闭环流程图（图 2-1）、系统架构图（图 5-0） | ❌ 未画 |
 | 可选加分项：KC1/PC1 跨数据集泛化实验 | ❌ 未做（非必需） |
 
@@ -58,12 +62,14 @@ flask --app app.app run --port 5000    # 打开 http://127.0.0.1:5000
 ```
 defect-insight/
 ├── src/            算法层：config / data_io / check_data / preprocess / eda / train / evaluate / predict
-├── app/            Flask 应用工厂 + 5 个 Jinja2 模板 + 本地化 Bootstrap 5.3.3 / ECharts 5.5.1
-├── tests/          19 个 pytest 用例（preprocess 5 / predict 4 / api 10）
+│                   + features（特征中文名/风险方向）/ quality（分级/解释/优先级/覆盖）/ report（Excel 报告）
+├── app/            Flask 应用工厂 + 7 个 Jinja2 模板（base 含左侧菜单）+ static/css/app.css、js/app.js
+│                   + 本地化 Bootstrap 5.3.3 / Bootstrap Icons 1.11.3 / ECharts 5.5.1
+├── tests/          43 个 pytest 用例（preprocess 5 / predict 4 / quality 11 / api 23）
 ├── data/raw/       jm1.arff（NASA MDP，PROMISE）
 ├── data/processed/ clean.csv + split_index.csv（清洗与切分产物）
 ├── models/         best_model.joblib + model_meta.json
-├── results/        metrics.csv + figures/01–08.png
+├── results/        metrics.csv + roc_data.json（前端交互 ROC）+ figures/01–08.png
 └── docs/           任务书 docx / thesis_outline.md / test_cases.md / demo_script.md / screenshots/ / 本文档
 ```
 
@@ -73,8 +79,9 @@ python -m src.preprocess     # 清洗 + 分层切分（覆盖 data/processed/）
 python -m src.eda            # 重生成 5 张 EDA 图
 python -m src.train          # 三模型 CV + 测试集评估，重生成 metrics.csv、图 06–08、models/
 python -m src.predict --json '{"loc": 100, ...}'   # 离线单条预测（21 特征）
-pytest -q                    # 19 用例
-pytest --cov=src --cov=app -q  # 覆盖率（当前 83%）
+pytest -q                    # 43 用例
+pytest --cov=src.preprocess --cov=src.predict --cov=src.quality --cov=src.report --cov=app.app -q  # 覆盖率 92%
+# Git Bash 下运行 Python 前加 PYTHONIOENCODING=utf-8，否则中文输出报 GBK 错误
 ```
 
 **复现验收基准**（固定 seed=42，两次运行 metrics.csv 应逐字节一致）：
@@ -93,14 +100,25 @@ pytest --cov=src --cov=app -q  # 覆盖率（当前 83%）
 6. JM1 噪声大（重复/矛盾样本是数据集公认问题，引 Shepperd 2013），文献 AUC 普遍 0.65–0.75，本文 0.705 属正常区间，论文中不夸大。
 7. 前端断点用 `sm` 不是 `md`（窄面板兼容）；Bootstrap/ECharts 已本地化到 `app/static`，离线可演示，不要改回 CDN。
 8. Windows 下读 JSON 一律 `encoding='utf-8'`（默认 GBK 会炸）。
+9. **风险分级**：概率 ≥0.5 高 / 0.3–0.5 中 / <0.3 低（`src/quality.py` 的 HIGH、MEDIUM）。测试集 1759 模块：336/424/999，各档实际缺陷率 44.4%/23.6%/13.6%。
+10. **风险原因解释**：每项指标在训练集中的百分位（并列值取中间排名，否则大量 0 值会被误判为高）；`l`（程序级别）越低越危险，方向已翻转；取 ≥75 百分位的指标按 RF 特征重要性排序。
+11. **测试优先级/覆盖**：按概率降序排名；有标签用实际缺陷算覆盖率，无标签用预测概率累计估算并在报告中注明。测试集前 20% 模块覆盖 40.5% 缺陷，提升 2.02 倍。
+12. 批量结果存在进程内存 `_LAST_BATCH`，重启后回到内置 JM1 测试集；测试 fixture 每次清空它。
+13. 非 debug 模式下 Flask 缓存模板，改模板后必须重启服务再验收。
 
 ## 6. 剩余工作清单（按此顺序做）
+
+### 6.0 先修订第 5、6 章与演示脚本（系统已改版）
+- 第 5 章：表现层改为 7 页面左侧菜单后台；新增 5.4.6 批量预测与测试优先级、5.4.7 测试质量分析报告，单模块预测补风险原因解释；首页/分析/模型页描述按新页面改；图 5-1…5-7 = docs/screenshots/01…07。
+- 第 6 章：用例表按 docs/test_cases.md（32 条）摘录；43 用例、覆盖率 92%；截图 01–07。
+- thesis_outline.md 的 5.4、6.3 节与图表映射同步更新；demo_script.md 加批量/报告演示段。
+- 第 4 章可新增一小节「面向测试的应用效果」：风险分级实际缺陷率 + 前 20% 覆盖 40.5%（数字见第 5 节第 9、11 条）。
 
 ### 6.1 毕业论文正文（主体工作，约 7–10 天量）
 - **唯一依据**：`docs/thesis_outline.md` —— 7 章结构、每章字数预算（合计约 14000 字）、每一节写什么、**每张图表对应仓库哪个现成文件**都已写明。用户明确要求：实验与系统章节全部复用仓库现成图表和指标，不新造数据。
 - 写作顺序（材料现成度排序）：**第 3、4 章 → 第 5、6 章 → 第 2 章 → 第 1、7 章 + 摘要**。
 - 学校**没有提供模板**，用通用计算机类本科毕设结构；参考文献按 GB/T 7714，提纲已列 14 条起步清单。
-- 图表映射速查：图 3-1=02_missing_rate，3-2=01_class_distribution，3-3=03_correlation_heatmap，3-4=04_top10_boxplots，3-5=05_defect_density；图 4-1=06_roc_comparison，4-2=07_confusion_matrix，4-3=08_feature_importance；表 4-2=metrics.csv 转三线表；图 5-1…5-5=docs/screenshots/01…05；表 6-1 摘录 test_cases.md。
+- 图表映射速查：图 3-1=02_missing_rate，3-2=01_class_distribution，3-3=03_correlation_heatmap，3-4=04_top10_boxplots，3-5=05_defect_density；图 4-1=06_roc_comparison，4-2=07_confusion_matrix，4-3=08_feature_importance；表 4-2=metrics.csv 转三线表；图 5-1…5-7=docs/screenshots/01…07（06_batch 批量、07_report 报告）；表 6-1 摘录 test_cases.md。
 - 产出形式建议：Markdown 初稿放 `docs/thesis/`（每章一个文件），最终排版 docx 可用 office 类工具生成；**先和用户确认产出格式与存放位置**。
 
 ### 6.2 补两张图（可 AI 代画，半天内）
@@ -127,8 +145,8 @@ pytest --cov=src --cov=app -q  # 覆盖率（当前 83%）
 ## 8. 接手自检清单
 
 - [ ] `git clone` 成功，`pip install -r requirements.txt` 无报错
-- [ ] `pytest -q` → 19 passed
-- [ ] `flask --app app.app run` → 5 个页面可打开，预测一条样例成功
+- [ ] `pytest -q` → 43 passed
+- [ ] `flask --app app.app run` → 7 个页面可打开，预测一条样例、批量演示、导出报告成功
 - [ ] `python -m src.train` → metrics.csv 与第 4 节基准数字一致（非 Windows 先改字体）
 - [ ] 通读 `docs/thesis_outline.md` 与任务书 docx
 - [ ] 向用户确认：从第 3、4 章初稿开始写？论文产出格式（Markdown/docx）？两张待补图现在画吗？

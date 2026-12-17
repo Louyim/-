@@ -8,10 +8,12 @@ from app.app import create_app
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(app_module, "DB_PATH", tmp_path / "test.db")
+    app_module._LAST_BATCH.clear()
     application = create_app()
     application.config["TESTING"] = True
     with application.test_client() as c:
         yield c
+    app_module._LAST_BATCH.clear()
 
 
 @pytest.fixture

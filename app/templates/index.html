@@ -1,24 +1,105 @@
 {% extends "base.html" %}
-{% block title %}首页概览 - Defect Insight{% endblock %}
+{% block title %}系统首页{% endblock %}
+{% block heading %}系统首页{% endblock %}
+{% block actions %}
+<a class="btn btn-primary btn-sm" href="/batch"><i class="bi bi-list-ol me-1"></i>批量预测</a>
+<a class="btn btn-outline-primary btn-sm" href="/report"><i class="bi bi-file-earmark-bar-graph me-1"></i>查看报告</a>
+{% endblock %}
 {% block content %}
-<h4 class="mb-3">首页概览</h4>
-<div class="row g-3 mb-4">
-  <div class="col-sm-3"><div class="card p-3"><div class="text-muted">模块总数</div><div class="stat-value">{{ stats.n_rows }}</div></div></div>
-  <div class="col-sm-3"><div class="card p-3"><div class="text-muted">缺陷比例</div><div class="stat-value">{{ '%.1f%%' | format(stats.defect_rate * 100) }}</div></div></div>
-  <div class="col-sm-3"><div class="card p-3"><div class="text-muted">最优模型</div><div class="stat-value" style="font-size:1.3rem">{{ stats.model_name }}</div><div class="text-muted">测试 AUC {{ '%.3f' | format(stats.test_auc) }}</div></div></div>
-  <div class="col-sm-3"><div class="card p-3"><div class="text-muted">累计预测次数</div><div class="stat-value">{{ stats.n_pred }}</div></div></div>
+<div class="row g-3 mb-3">
+  <div class="col-sm-6 col-xl-3"><div class="card stat-card">
+    <div class="stat-icon bg-soft-blue"><i class="bi bi-boxes"></i></div>
+    <div><div class="stat-label">数据集模块数</div><div class="stat-value">{{ '{:,}'.format(stats.n_rows) }}</div>
+      <div class="stat-hint">NASA JM1 清洗后</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card stat-card">
+    <div class="stat-icon bg-soft-red"><i class="bi bi-bug"></i></div>
+    <div><div class="stat-label">历史缺陷率</div><div class="stat-value">{{ '%.1f%%' | format(stats.defect_rate * 100) }}</div>
+      <div class="stat-hint">有缺陷模块占比</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card stat-card">
+    <div class="stat-icon bg-soft-green"><i class="bi bi-cpu"></i></div>
+    <div><div class="stat-label">当前模型</div><div class="stat-value sm">随机森林</div>
+      <div class="stat-hint">测试集 AUC {{ '%.3f' | format(model.test_auc) }}</div></div>
+  </div></div>
+  <div class="col-sm-6 col-xl-3"><div class="card stat-card">
+    <div class="stat-icon bg-soft-purple"><i class="bi bi-lightning-charge"></i></div>
+    <div><div class="stat-label">测试效率提升</div><div class="stat-value" id="lift">-</div>
+      <div class="stat-hint" id="lift-hint">前 20% 模块覆盖的缺陷比例</div></div>
+  </div></div>
 </div>
-<div class="card p-3">
-  <h6>最近预测记录</h6>
-  <table class="table table-sm table-hover mb-0">
-    <thead><tr><th>ID</th><th>时间</th><th>模型</th><th>缺陷概率</th><th>结论</th></tr></thead>
-    <tbody>
-      {% for r in recent %}
-      <tr><td>{{ r.id }}</td><td>{{ r.created_at }}</td><td>{{ r.model_name }}</td><td>{{ '%.4f' | format(r.probability) }}</td><td>{{ r.conclusion }}</td></tr>
-      {% else %}
-      <tr><td colspan="5" class="text-muted">暂无记录，去「在线预测」页试一条</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-4"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-pie-chart"></i>模块风险分布</h6>
+      <span class="card-sub" id="batch-source"></span></div>
+    <div class="card-body"><div id="chart-risk" class="chart" style="height:280px"></div></div>
+  </div></div>
+  <div class="col-lg-8"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-exclamation-triangle"></i>优先测试模块 Top 8</h6>
+      <a class="btn btn-sm btn-link" href="/batch">查看完整清单 <i class="bi bi-arrow-right"></i></a></div>
+    <div class="table-wrap" style="max-height:330px">
+      <table class="table table-hover" id="top-table"></table>
+    </div>
+  </div></div>
 </div>
+
+<div class="row g-3">
+  <div class="col-lg-4"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-trophy"></i>三模型测试集 AUC</h6></div>
+    <div class="card-body"><div id="chart-models" class="chart" style="height:260px"></div></div>
+  </div></div>
+  <div class="col-lg-4"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-sort-down"></i>影响缺陷的关键指标</h6></div>
+    <div class="card-body"><div id="chart-imp" class="chart" style="height:260px"></div></div>
+  </div></div>
+  <div class="col-lg-4"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-clock-history"></i>最近单模块预测</h6>
+      <span class="card-sub">累计 {{ stats.n_pred }} 次</span></div>
+    <div class="table-wrap" style="max-height:300px">
+      <table class="table table-hover" id="recent-table"></table>
+    </div>
+  </div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+getJSON('/api/dashboard').then(d => {
+  document.getElementById('batch-source').textContent = '数据：' + d.batch_source;
+  document.getElementById('lift').textContent = d.top20.defect_pct + '%';
+  document.getElementById('lift-hint').textContent = `前 20% 模块覆盖的缺陷，随机抽测的 ${d.top20.lift} 倍`;
+  riskPie('chart-risk', d.risk_counts);
+
+  document.getElementById('top-table').innerHTML =
+    '<thead><tr><th>优先级</th><th>模块</th><th>代码行数</th><th>缺陷概率</th><th>风险等级</th><th>主要风险因素</th></tr></thead><tbody>' +
+    d.top_modules.map(r => `<tr><td>#${r.rank}</td><td class="nowrap">${esc(r.module)}</td><td>${r.loc}</td>
+      <td class="fw-semibold text-high">${pct(r.probability)}</td><td>${riskBadge(r.risk_level)}</td>
+      <td class="small text-muted">${esc(r.reasons)}</td></tr>`).join('') + '</tbody>';
+
+  chart('chart-models').setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: 40, right: 15, top: 20, bottom: 30 },
+    xAxis: { type: 'category', data: d.metrics.map(m => MODEL_CN[m.model] || m.model) },
+    yAxis: { type: 'value', min: 0.6, max: 0.75 },
+    series: [{ type: 'bar', barWidth: '45%', data: d.metrics.map(m => ({
+      value: m.test_auc, itemStyle: { color: m.model === '{{ model.model_name }}' ? COLORS.primary : '#93c5fd', borderRadius: [6, 6, 0, 0] }
+    })), label: { show: true, position: 'top', formatter: p => p.value.toFixed(3) } }]
+  });
+
+  const imp = d.importance.slice().reverse();
+  chart('chart-imp').setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: 90, right: 20, top: 10, bottom: 20 },
+    xAxis: { type: 'value', axisLabel: { show: false }, splitLine: { show: false } },
+    yAxis: { type: 'category', data: imp.map(i => i.name) },
+    series: [{ type: 'bar', data: imp.map(i => i.value), itemStyle: { color: '#6366f1', borderRadius: [0, 4, 4, 0] } }]
+  });
+
+  document.getElementById('recent-table').innerHTML = d.recent.length
+    ? '<thead><tr><th>时间</th><th>概率</th><th>等级</th></tr></thead><tbody>' +
+      d.recent.map(r => `<tr><td class="nowrap small">${esc(r.created_at.replace('T', ' '))}</td>
+        <td>${pct(r.probability)}</td><td>${riskBadge(r.risk_level || (r.probability >= 0.5 ? '高风险' : r.probability >= 0.3 ? '中风险' : '低风险'))}</td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="empty-state"><i class="bi bi-inbox"></i>暂无记录，去「单模块预测」试一条</td></tr></tbody>';
+});
+</script>
 {% endblock %}

@@ -1,43 +1,64 @@
 {% extends "base.html" %}
-{% block title %}在线预测 - Defect Insight{% endblock %}
+{% block title %}单模块预测{% endblock %}
+{% block heading %}单模块缺陷预测{% endblock %}
 {% block content %}
-<h4 class="mb-3">在线预测</h4>
 <div class="row g-3">
-  <div class="col-sm-7">
-    <div class="card p-3">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h6 class="mb-0">模块静态度量特征（21 项）</h6>
-        <button class="btn btn-sm btn-outline-secondary" id="btn-sample">填入示例模块</button>
+  <div class="col-xl-7">
+    <div class="card">
+      <div class="card-header">
+        <h6 class="card-title"><i class="bi bi-sliders"></i>输入模块的 21 项代码度量</h6>
+        <div class="btn-group btn-group-sm">
+          <button class="btn btn-outline-danger" data-sample="high">填入高风险示例</button>
+          <button class="btn btn-outline-success" data-sample="low">填入低风险示例</button>
+          <button class="btn btn-outline-secondary" data-sample="random">随机示例</button>
+        </div>
       </div>
-      <form id="form" class="row g-2">
-        {% for f in features %}
-        <div class="col-sm-4">
-          <label class="form-label small mb-0">{{ f }}</label>
-          <input type="number" step="any" class="form-control form-control-sm" name="{{ f }}" required>
+      <div class="card-body">
+        <div class="alert alert-light border small py-2 mb-3" id="sample-tip">
+          <i class="bi bi-info-circle me-1"></i>度量值通常由静态分析工具（如 McCabe IQ、Understand）从源代码中提取。
+          可点击右上角按钮从测试集中取一个真实模块。鼠标悬停 <i class="bi bi-question-circle"></i> 查看指标含义。
         </div>
-        {% endfor %}
-        <div class="col-12 mt-2">
-          <button type="submit" class="btn btn-primary">预测缺陷风险</button>
-        </div>
-      </form>
+        <form id="form">
+          {% for group, items in groups %}
+          <div class="feature-group">
+            <div class="feature-group-title">{{ group }}</div>
+            <div class="row g-2">
+              {% for f, name, desc in items %}
+              <div class="col-6 col-md-4 col-lg-3">
+                <label class="feature-label" for="f-{{ loop.index }}-{{ group }}">
+                  <span>{{ name }} <i class="bi bi-question-circle" data-bs-toggle="tooltip" title="{{ desc }}"></i></span>
+                  <span class="code">{{ f }}</span>
+                </label>
+                <input type="number" step="any" min="0" class="form-control form-control-sm" name="{{ f }}"
+                       id="f-{{ loop.index }}-{{ group }}" required>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endfor %}
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-bullseye me-1"></i>预测缺陷风险</button>
+            <button type="reset" class="btn btn-outline-secondary">清空</button>
+          </div>
+        </form>
+      </div>
     </div>
   </div>
-  <div class="col-sm-5">
-    <div class="card p-3 mb-3" id="result-card" style="display:none">
-      <h6>预测结果</h6>
-      <div id="conclusion" class="fw-bold mb-2"></div>
-      <div class="progress mb-1" style="height:24px">
-        <div id="prob-bar" class="progress-bar" role="progressbar"></div>
+
+  <div class="col-xl-5">
+    <div class="card mb-3">
+      <div class="card-header"><h6 class="card-title"><i class="bi bi-clipboard-data"></i>预测结果</h6></div>
+      <div class="card-body" id="result">
+        <div class="empty-state"><i class="bi bi-hourglass"></i>填写度量值后点击「预测缺陷风险」</div>
       </div>
-      <div class="text-muted small">缺陷概率：<span id="prob-text"></span>（阈值 0.5）</div>
     </div>
-    <div class="card p-3">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h6 class="mb-0">预测历史</h6>
-        <a class="btn btn-sm btn-outline-success" href="/api/export">导出 Excel</a>
+    <div class="card">
+      <div class="card-header">
+        <h6 class="card-title"><i class="bi bi-clock-history"></i>预测历史</h6>
+        <a class="btn btn-sm btn-outline-success" href="/api/export"><i class="bi bi-download me-1"></i>导出 Excel</a>
       </div>
-      <div class="table-responsive" style="max-height:360px">
-        <table class="table table-sm table-hover mb-0" id="history"></table>
+      <div class="table-wrap" style="max-height:300px">
+        <table class="table table-hover" id="history"></table>
       </div>
     </div>
   </div>
@@ -45,41 +66,78 @@
 {% endblock %}
 {% block scripts %}
 <script>
+function levelOf(p) { return p >= 0.5 ? '高风险' : p >= 0.3 ? '中风险' : '低风险'; }
+
 async function loadHistory() {
-  const r = await fetch('/api/predictions');
-  const rows = await r.json();
-  document.getElementById('history').innerHTML =
-    '<thead><tr><th>ID</th><th>时间</th><th>概率</th><th>结论</th></tr></thead><tbody>' +
-    rows.map(x => `<tr><td>${x.id}</td><td>${x.created_at}</td><td>${x.probability.toFixed(4)}</td><td>${x.conclusion}</td></tr>`).join('') +
-    '</tbody>';
+  const rows = await getJSON('/api/predictions');
+  document.getElementById('history').innerHTML = rows.length
+    ? '<thead><tr><th>编号</th><th>时间</th><th>缺陷概率</th><th>风险等级</th></tr></thead><tbody>' +
+      rows.map(x => `<tr><td>${x.id}</td><td class="nowrap">${esc(x.created_at.replace('T', ' '))}</td>
+        <td>${pct(x.probability)}</td><td>${riskBadge(x.risk_level || levelOf(x.probability))}</td></tr>`).join('') + '</tbody>'
+    : '<tbody><tr><td class="empty-state"><i class="bi bi-inbox"></i>暂无记录</td></tr></tbody>';
 }
-document.getElementById('btn-sample').onclick = async () => {
-  const r = await fetch('/api/preview?limit=1');
-  const d = await r.json();
-  const row = d.rows[0];
-  d.columns.forEach((c, i) => {
-    const input = document.querySelector(`[name="${c}"]`);
-    if (input) input.value = row[i];
+
+document.querySelectorAll('[data-sample]').forEach(btn => btn.onclick = async () => {
+  const d = await getJSON('/api/sample?kind=' + btn.dataset.sample);
+  Object.entries(d.features).forEach(([k, v]) => {
+    const input = document.querySelector(`[name="${CSS.escape(k)}"]`);
+    if (input) input.value = v;
   });
-};
+  document.getElementById('sample-tip').innerHTML =
+    `<i class="bi bi-check-circle text-success me-1"></i>已填入测试集模块 <b>${esc(d.module)}</b> 的度量值，可直接预测或修改后预测。`;
+});
+
+function renderResult(d) {
+  const color = LEVEL_COLOR[d.risk_level];
+  const factors = d.factors.length
+    ? d.factors.map(f => `<div class="factor-item">
+        <div class="d-flex justify-content-between small mb-1">
+          <span><b>${esc(f.name)}</b> <span class="text-muted">${esc(f.feature)}</span></span>
+          <span>当前 <b>${f.value}</b> / 中位数 ${f.median}</span>
+        </div>
+        <div class="factor-bar"><div style="width:${f.percentile}%"></div></div>
+        <div class="small text-muted mt-1">${f.lower_is_riskier ? '低于' : '高于'}训练集中 ${f.percentile}% 的模块</div>
+      </div>`).join('')
+    : '<div class="text-muted small py-2"><i class="bi bi-check2-circle text-success me-1"></i>各项指标均处于常规水平（未超过 75% 分位），没有明显偏高的风险因素。</div>';
+
+  document.getElementById('result').innerHTML = `
+    <div class="row align-items-center g-2">
+      <div class="col-6"><div id="gauge" style="height:180px"></div></div>
+      <div class="col-6">
+        <div class="mb-1">${riskBadge(d.risk_level)}</div>
+        <div class="fs-5 fw-bold" style="color:${color}">${esc(d.conclusion)}</div>
+        <div class="small text-muted">判定阈值 50%：≥50% 高风险，30%–50% 中风险，<30% 低风险</div>
+      </div>
+    </div>
+    <div class="alert py-2 small mt-2 mb-3" style="background:${color}14;border:1px solid ${color}44">
+      <i class="bi bi-lightbulb me-1" style="color:${color}"></i><b>测试建议：</b>${esc(d.suggestion)}</div>
+    <h6 class="fw-bold small mb-1"><i class="bi bi-search me-1"></i>风险原因分析（按模型重要性排序）</h6>
+    ${factors}`;
+
+  chart('gauge').setOption({
+    series: [{
+      type: 'gauge', startAngle: 200, endAngle: -20, min: 0, max: 100, radius: '100%', center: ['50%', '60%'],
+      axisLine: { lineStyle: { width: 14, color: [[0.3, COLORS.low], [0.5, COLORS.mid], [1, COLORS.high]] } },
+      pointer: { width: 4, length: '55%' }, axisTick: { show: false }, splitLine: { length: 8, distance: 2 },
+      axisLabel: { distance: 16, fontSize: 10 },
+      detail: { valueAnimation: true, formatter: '{value}%', fontSize: 22, fontWeight: 'bold', offsetCenter: [0, '40%'], color },
+      title: { offsetCenter: [0, '75%'], fontSize: 12 },
+      data: [{ value: +(d.probability * 100).toFixed(1), name: '缺陷概率' }]
+    }]
+  });
+}
+
 document.getElementById('form').onsubmit = async (e) => {
   e.preventDefault();
   const features = {};
   new FormData(e.target).forEach((v, k) => { features[k] = Number(v); });
-  const r = await fetch('/api/predict', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(features)
-  });
-  const d = await r.json();
-  if (!r.ok) { alert(d.error); return; }
-  document.getElementById('result-card').style.display = '';
-  document.getElementById('conclusion').textContent = d.conclusion;
-  const bar = document.getElementById('prob-bar');
-  bar.style.width = (d.probability * 100).toFixed(1) + '%';
-  bar.textContent = (d.probability * 100).toFixed(1) + '%';
-  bar.className = 'progress-bar ' + (d.prediction ? 'bg-danger' : 'bg-success');
-  document.getElementById('prob-text').textContent = d.probability.toFixed(4);
-  loadHistory();
+  try {
+    const d = await getJSON('/api/predict', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(features)
+    });
+    renderResult(d);
+    loadHistory();
+  } catch (err) { toast(err.message, false); }
 };
 loadHistory();
 </script>

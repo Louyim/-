@@ -24,7 +24,7 @@
     "branchCount"
   ],
   "threshold": 0.5,
-  "trained_at": "2026-12-02T17:13:44",
+  "trained_at": "2026-12-17T12:51:10",
   "seed": 42,
   "test_metrics": {
     "test_auc": 0.704757178774646,

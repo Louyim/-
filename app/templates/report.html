@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}质量分析报告{% endblock %}
+{% block heading %}测试质量分析报告{% endblock %}
+{% block actions %}
+<a class="btn btn-outline-secondary btn-sm" href="/batch"><i class="bi bi-arrow-repeat me-1"></i>更换分析数据</a>
+<button class="btn btn-outline-primary btn-sm" onclick="window.print()"><i class="bi bi-printer me-1"></i>打印 / 存为 PDF</button>
+<a class="btn btn-success btn-sm" href="/api/report/export"><i class="bi bi-file-earmark-excel me-1"></i>导出 Excel 报告</a>
+{% endblock %}
+{% block content %}
+{% set s = batch.summary %}
+<div class="card mb-3"><div class="card-body">
+  <div class="report-head d-flex justify-content-between align-items-end flex-wrap gap-2">
+    <div>
+      <h4 class="fw-bold mb-1">软件测试质量分析报告</h4>
+      <div class="small text-muted">数据来源：{{ batch.source }} ｜ 预测模型：{{ model.model_name }}（AUC {{ '%.3f' | format(model.test_auc) }}）｜ 生成时间：{{ batch.created_at }}</div>
+    </div>
+    <span class="badge text-bg-light border">覆盖率依据：{{ '真实缺陷标签' if s.has_label else '模型预测概率估计' }}</span>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-4">
+      <div class="highlight-box h-100">
+        <div class="small opacity-75">优先测试前 20% 的模块</div>
+        <div class="big my-2">{{ s.top20.defect_pct }}%</div>
+        <div>可覆盖的缺陷比例，是随机抽测的 <b>{{ s.top20.lift }} 倍</b></div>
+        <hr class="opacity-25">
+        <div class="small opacity-75">共 {{ s.top20.n_modules }} 个模块，约占总代码量 {{ s.top20.loc_pct }}%</div>
+      </div>
+    </div>
+    <div class="col-lg-8">
+      <div class="row g-3">
+        <div class="col-6 col-md-3"><div class="border rounded-3 p-3 h-100"><div class="stat-label">分析模块</div><div class="stat-value">{{ s.n_modules }}</div></div></div>
+        <div class="col-6 col-md-3"><div class="border rounded-3 p-3 h-100"><div class="stat-label">高风险</div><div class="stat-value text-high">{{ s.counts['高风险'] }}</div></div></div>
+        <div class="col-6 col-md-3"><div class="border rounded-3 p-3 h-100"><div class="stat-label">中风险</div><div class="stat-value text-mid">{{ s.counts['中风险'] }}</div></div></div>
+        <div class="col-6 col-md-3"><div class="border rounded-3 p-3 h-100"><div class="stat-label">低风险</div><div class="stat-value text-low">{{ s.counts['低风险'] }}</div></div></div>
+        <div class="col-12">
+          <div class="border rounded-3 p-3">
+            <div class="fw-bold mb-2"><i class="bi bi-signpost-split text-primary me-1"></i>分级测试策略</div>
+            {% for level, text in suggestions.items() %}
+            <div class="d-flex gap-2 align-items-start mb-1"><span class="risk-badge risk-{{ level }}">{{ level }}</span><span class="small">{{ text }}</span></div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div class="card mb-3">
+  <div class="card-header"><h6 class="card-title"><i class="bi bi-journal-text"></i>分析结论</h6></div>
+  <div class="card-body"><ol class="conclusion-list">
+    {% for line in batch.conclusions %}<li>{{ line }}</li>{% endfor %}
+  </ol></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-4"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-pie-chart"></i>风险等级分布</h6></div>
+    <div class="card-body"><div id="chart-risk" class="chart" style="height:280px"></div></div>
+  </div></div>
+  <div class="col-lg-8"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-graph-up-arrow"></i>按优先级测试的缺陷覆盖曲线</h6></div>
+    <div class="card-body"><div id="chart-cov" class="chart" style="height:280px"></div></div>
+  </div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-5"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-search"></i>高风险模块常见风险因素</h6></div>
+    <div class="card-body"><div id="chart-factor" class="chart" style="height:300px"></div></div>
+  </div></div>
+  <div class="col-lg-7"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-cpu"></i>模型评估指标</h6><span class="card-sub">独立测试集</span></div>
+    <div class="table-responsive"><table class="table">
+      <thead><tr><th>模型</th><th>AUC</th><th>召回率</th><th>F1</th><th>准确率</th></tr></thead>
+      <tbody>
+        {% for m in metrics %}
+        <tr class="{{ 'best-row' if m.model == model.model_name }}">
+          <td>{{ m.model }}{% if m.model == model.model_name %} <span class="badge text-bg-primary">当前部署</span>{% endif %}</td>
+          <td>{{ '%.4f' | format(m.test_auc) }}</td><td>{{ '%.4f' | format(m.test_recall) }}</td>
+          <td>{{ '%.4f' | format(m.test_f1) }}</td><td>{{ '%.4f' | format(m.test_accuracy) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="card-body small text-muted pt-2">AUC 衡量模型把有缺陷模块排在前面的能力（0.5 为随机）；召回率是真实缺陷中被识别出来的比例。</div>
+  </div></div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h6 class="card-title"><i class="bi bi-list-ol"></i>重点测试模块清单（Top 20）</h6>
+    <a class="btn btn-sm btn-link no-print" href="/api/batch/export">导出完整清单 <i class="bi bi-arrow-right"></i></a></div>
+  <div class="table-responsive"><table class="table table-hover">
+    <thead><tr><th>优先级</th><th>模块</th><th>代码行数</th><th>缺陷概率</th><th>风险等级</th><th>主要风险因素</th>{% if s.has_label %}<th>实际</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for r in batch.rows %}
+      <tr>
+        <td class="fw-semibold">#{{ r.rank }}</td><td class="nowrap">{{ r.module }}</td><td>{{ r.loc }}</td>
+        <td>{{ '%.1f%%' | format(r.probability * 100) }}</td>
+        <td><span class="risk-badge risk-{{ r.risk_level }}">{{ r.risk_level }}</span></td>
+        <td class="small text-muted">{{ r.reasons }}</td>
+        {% if s.has_label %}<td>{{ '有缺陷' if r.actual else '无' }}</td>{% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const summary = {{ batch.summary | tojson }};
+const factors = {{ batch.factors | tojson }};
+riskPie('chart-risk', summary.counts);
+coverageChart('chart-cov', summary.curve, summary.has_label);
+const f = factors.slice().reverse();
+chart('chart-factor').setOption({
+  tooltip: { trigger: 'axis', formatter: p => `${p[0].name}：${p[0].value} 个高风险模块` },
+  grid: { left: 100, right: 40, top: 10, bottom: 20 },
+  xAxis: { type: 'value', name: '模块数' },
+  yAxis: { type: 'category', data: f.map(x => x[0]) },
+  series: [{ type: 'bar', data: f.map(x => x[1]), itemStyle: { color: COLORS.high, borderRadius: [0, 4, 4, 0] },
+    label: { show: true, position: 'right' } }]
+});
+</script>
+{% endblock %}

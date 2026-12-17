@@ -1,56 +1,105 @@
 {% extends "base.html" %}
-{% block title %}可视化分析 - Defect Insight{% endblock %}
+{% block title %}数据分析{% endblock %}
+{% block heading %}数据探索分析{% endblock %}
 {% block content %}
-<h4 class="mb-3">可视化分析</h4>
 <div class="row g-3 mb-3">
-  <div class="col-sm-4"><div class="card p-3"><h6>缺陷分布</h6><div id="chart-dist" class="chart" style="height:320px"></div></div></div>
-  <div class="col-sm-8"><div class="card p-3"><h6>模块风险排名 Top15（模型预测概率）</h6><div id="chart-risk" class="chart" style="height:320px"></div></div></div>
+  <div class="col-lg-4"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-pie-chart"></i>缺陷类别分布</h6></div>
+    <div class="card-body"><div id="chart-dist" class="chart" style="height:300px"></div>
+      <div class="small text-muted">有缺陷模块约占两成，属于类别不平衡数据，因此训练时使用 SMOTE 过采样。</div></div>
+  </div></div>
+  <div class="col-lg-8"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-bar-chart"></i>有缺陷 vs 无缺陷模块：关键指标中位数对比</h6></div>
+    <div class="card-body"><div id="chart-compare" class="chart" style="height:300px"></div>
+      <div class="small text-muted">有缺陷模块的代码行数、复杂度明显更高，说明代码规模与复杂度是缺陷的重要信号。</div></div>
+  </div></div>
 </div>
-<div class="card p-3 mb-3">
-  <h6>特征相关性热力图</h6>
-  <div id="chart-corr" class="chart" style="height:560px"></div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-graph-up"></i>代码行数与缺陷率</h6><span class="card-sub">按代码行数十等分</span></div>
+    <div class="card-body"><div id="chart-density" class="chart" style="height:300px"></div></div>
+  </div></div>
+  <div class="col-lg-6"><div class="card h-100">
+    <div class="card-header"><h6 class="card-title"><i class="bi bi-exclamation-triangle"></i>各风险等级的实际缺陷率</h6><span class="card-sub">测试集（未参与训练）</span></div>
+    <div class="card-body"><div id="chart-risk" class="chart" style="height:300px"></div>
+      <div class="small text-muted">模型划为高风险的模块，实际缺陷率明显高于低风险模块，说明风险分级可以用来安排测试优先级。</div></div>
+  </div></div>
 </div>
-<div class="card p-3">
-  <h6>探索分析图集（离线生成，300dpi）</h6>
-  <div class="row g-3">
-    {% for f in ['01_class_distribution.png', '02_missing_rate.png', '05_defect_density.png', '04_top10_boxplots.png'] %}
-    <div class="col-sm-6"><figure class="mb-0"><img src="/figures/{{ f }}" class="rounded border"></figure></div>
+
+<div class="card mb-3">
+  <div class="card-header"><h6 class="card-title"><i class="bi bi-grid-3x3"></i>特征相关性热力图</h6>
+    <span class="card-sub">颜色越红正相关越强；很多 Halstead 指标彼此高度相关</span></div>
+  <div class="card-body"><div id="chart-corr" class="chart" style="height:620px"></div></div>
+</div>
+
+<div class="card">
+  <div class="card-header"><h6 class="card-title"><i class="bi bi-images"></i>离线分析图集</h6><span class="card-sub">300dpi，可直接用于论文</span></div>
+  <div class="card-body"><div class="row g-3">
+    {% for f, t in [('02_missing_rate.png', '缺失率'), ('04_top10_boxplots.png', 'Top10 特征箱线图'), ('05_defect_density.png', '缺陷密度'), ('03_correlation_heatmap.png', '相关性热力图')] %}
+    <div class="col-md-6"><figure class="mb-0">
+      <a href="/figures/{{ f }}" target="_blank"><img src="/figures/{{ f }}" class="rounded border w-100" alt="{{ t }}"></a>
+      <figcaption class="small text-muted mt-1 text-center">{{ t }}</figcaption>
+    </figure></div>
     {% endfor %}
-  </div>
+  </div></div>
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/echarts.min.js') }}"></script>
 <script>
-fetch('/api/overview').then(r => r.json()).then(d => {
-  echarts.init(document.getElementById('chart-dist')).setOption({
-    tooltip: { trigger: 'item' },
+getJSON('/api/overview').then(d => {
+  chart('chart-dist').setOption({
+    tooltip: { trigger: 'item', formatter: '{b}：{c} 个（{d}%）' },
+    legend: { bottom: 0 },
     series: [{
-      type: 'pie', radius: ['40%', '70%'],
+      type: 'pie', radius: ['45%', '70%'], center: ['50%', '45%'], label: { formatter: '{b}\n{d}%' },
       data: [
-        { name: '无缺陷', value: d.class_dist.normal, itemStyle: { color: '#4C72B0' } },
-        { name: '有缺陷', value: d.class_dist.defect, itemStyle: { color: '#C44E52' } }
-      ],
-      label: { formatter: '{b}: {c} ({d}%)' }
+        { name: '无缺陷', value: d.class_dist.normal, itemStyle: { color: '#60a5fa' } },
+        { name: '有缺陷', value: d.class_dist.defect, itemStyle: { color: COLORS.high } }
+      ]
     }]
   });
-  const risk = d.risk_top.slice().reverse();
-  echarts.init(document.getElementById('chart-risk')).setOption({
+
+  chart('chart-compare').setOption({
     tooltip: { trigger: 'axis' },
-    grid: { left: 90, right: 40, top: 10, bottom: 30 },
-    xAxis: { type: 'value', max: 1, name: '缺陷概率' },
-    yAxis: { type: 'category', data: risk.map(r => `模块#${r.row} (LOC=${r.loc})`) },
-    series: [{ type: 'bar', data: risk.map(r => r.probability), itemStyle: { color: '#C44E52' } }]
+    legend: { top: 0 },
+    grid: { left: 50, right: 20, top: 35, bottom: 30 },
+    xAxis: { type: 'category', data: d.compare.map(c => c.name), axisLabel: { interval: 0 } },
+    yAxis: { type: 'value', name: '中位数' },
+    series: [
+      { name: '无缺陷', type: 'bar', data: d.compare.map(c => c.normal), itemStyle: { color: '#60a5fa' }, label: { show: true, position: 'top', fontSize: 10 } },
+      { name: '有缺陷', type: 'bar', data: d.compare.map(c => c.defect), itemStyle: { color: COLORS.high }, label: { show: true, position: 'top', fontSize: 10 } }
+    ]
   });
-  const labels = d.corr.labels;
-  echarts.init(document.getElementById('chart-corr')).setOption({
-    tooltip: { position: 'top' },
-    grid: { left: 130, right: 60, top: 10, bottom: 90 },
-    xAxis: { type: 'category', data: labels, axisLabel: { rotate: 45 } },
-    yAxis: { type: 'category', data: labels },
+
+  chart('chart-density').setOption({
+    tooltip: { trigger: 'axis', formatter: p => `代码行数 ${p[0].name}<br>缺陷率 ${pct(p[0].value)}<br>模块数 ${d.density[p[0].dataIndex].count}` },
+    grid: { left: 50, right: 20, top: 20, bottom: 50 },
+    xAxis: { type: 'category', data: d.density.map(x => x.range), name: '代码行数区间', nameLocation: 'middle', nameGap: 35, axisLabel: { rotate: 30 } },
+    yAxis: { type: 'value', axisLabel: { formatter: v => (v * 100) + '%' } },
+    series: [{ type: 'bar', data: d.density.map(x => x.rate),
+      itemStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [{ offset: 0, color: '#f87171' }, { offset: 1, color: '#fecaca' }]), borderRadius: [4, 4, 0, 0] },
+      label: { show: true, position: 'top', formatter: p => pct(p.value, 0) } }]
+  });
+
+  const ls = d.level_stats;
+  chart('chart-risk').setOption({
+    tooltip: { trigger: 'axis', formatter: p => `${p[0].name}：${ls[p[0].dataIndex].count} 个模块<br>实际缺陷率 ${pct(p[0].value)}` },
+    grid: { left: 50, right: 20, top: 30, bottom: 30 },
+    xAxis: { type: 'category', data: ls.map(x => `${x.level}（${x.count} 个）`) },
+    yAxis: { type: 'value', axisLabel: { formatter: v => (v * 100) + '%' } },
+    series: [{ type: 'bar', barWidth: '40%', data: ls.map(x => ({ value: x.defect_rate, itemStyle: { color: LEVEL_COLOR[x.level], borderRadius: [6, 6, 0, 0] } })),
+      label: { show: true, position: 'top', formatter: p => pct(p.value) } }]
+  });
+
+  chart('chart-corr').setOption({
+    tooltip: { position: 'top', formatter: p => `${d.corr.names[p.value[1]]} × ${d.corr.names[p.value[0]]}<br>相关系数：${p.value[2]}` },
+    grid: { left: 110, right: 70, top: 10, bottom: 110 },
+    xAxis: { type: 'category', data: d.corr.names, axisLabel: { rotate: 50, fontSize: 11, interval: 0 } },
+    yAxis: { type: 'category', data: d.corr.names, axisLabel: { fontSize: 11, interval: 0 } },
     visualMap: { min: -1, max: 1, calculable: true, orient: 'vertical', right: 0, top: 'center',
-      inRange: { color: ['#2166AC', '#F7F7F7', '#B2182B'] } },
-    series: [{ type: 'heatmap', data: d.corr.values, label: { show: false } }]
+      inRange: { color: ['#2563eb', '#f8fafc', '#dc2626'] } },
+    series: [{ type: 'heatmap', data: d.corr.values, emphasis: { itemStyle: { borderColor: '#000', borderWidth: 1 } } }]
   });
 });
 </script>
